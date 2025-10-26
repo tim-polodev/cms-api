@@ -1,6 +1,15 @@
-version: '3.1'
-
 services:
+  api:
+    build: .
+    depends_on:
+      - postgres
+    env_file:
+      - .env
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+
   postgres:
     image: postgres:latest
     env_file:

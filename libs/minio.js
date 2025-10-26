@@ -1,53 +1,57 @@
 import fs from "fs";
 import * as Minio from "minio";
 
-// Initialize the MinIO client
-const {MINIO_AK, MINIO_SK, MINIO_PORT, MINIO_SSL_ENABLED, MINIO_ENDPOINT} =
-    process.env;
-export const minioClient = new Minio.Client({
-    endPoint: MINIO_ENDPOINT,
-    // port: Number(MINIO_PORT) || 9000,
-    useSSL: MINIO_SSL_ENABLED === "true", // Set to true if using HTTPS
-    accessKey: MINIO_AK,
-    secretKey: MINIO_SK,
-    // region: "us-east-1",
-});
+// Create a function to get or initialize the MinIO client
+let minioClientInstance = null;
+
+export function getMinioClient() {
+    // If we already have an instance, return it
+    if (minioClientInstance) {
+        return minioClientInstance;
+    }
+
+    // Get MinIO configuration from environment
+    const {MINIO_AK, MINIO_SK, MINIO_SSL_ENABLED, MINIO_ENDPOINT} = process.env;
+
+    // Check if all required configuration is available
+    if (!MINIO_AK || !MINIO_SK || !MINIO_ENDPOINT) {
+        console.log("MinIO configuration not found or incomplete. MinIO client will not be initialized.");
+        return null;
+    }
+
+    // Initialize the client if all configuration is available
+    minioClientInstance = new Minio.Client({
+        endPoint: MINIO_ENDPOINT,
+        // port: Number(MINIO_PORT) || 9000,
+        useSSL: MINIO_SSL_ENABLED === "true", // Set to true if using HTTPS
+        accessKey: MINIO_AK,
+        secretKey: MINIO_SK,
+        // region: "us-east-1",
+    });
+
+    return minioClientInstance;
+}
 
 export async function checkMinIOBucketConnection(bucketName) {
+    const minioClient = getMinioClient();
+    if (!minioClient) {
+        console.log(`MinIO client not initialized. Skipping bucket check for: ${bucketName}`);
+        return false;
+    }
+
     try {
         const exists = await minioClient.bucketExists(bucketName);
         if (exists) {
             console.log(`Connected to MinIO bucket: ${bucketName}`);
+            return true;
         } else {
             throw new Error(`Can't connect to MinIO bucket ${bucketName}`);
         }
     } catch (error) {
         console.error("[checkMinIOBucketConnection] error:", error);
+        return false;
     }
 }
-
-// async function putOBject(bucketName, fileKey, filePath) {
-//   try {
-//     // Check if the bucket exists, if not, create it
-//     const bucketExists = await minioClient.bucketExists(bucketName);
-
-//     // Upload the file
-//     const fileStream = fs.createReadStream(filePath);
-//     const fileStat = fs.statSync(filePath);
-
-//     await minioClient.putObject(
-//       bucketName,
-//       fileKey,
-//       fileStream,
-//     );
-//       fileStat.size,
-//     console.log(
-//       `File "${fileKey}" uploaded successfully to bucket "${bucketName}".`,
-//     );
-//   } catch (err) {
-//     console.error("Error uploading file:", err);
-//   }
-// }
 
 /**
  * @description Generate presigned url for uploading files directly to OBS bucket
@@ -60,6 +64,11 @@ export async function generatePresignedUrl(
     fileKey,
     expiry = Number(process.env.MINIO_PRESIGNED_UPLOAD_URL_EXPIRE_TIME),
 ) {
+    const minioClient = getMinioClient();
+    if (!minioClient) {
+        throw new Error("MinIO client not initialized. Cannot generate presigned URL.");
+    }
+
     return await minioClient.presignedPutObject(
         bucketName,
         fileKey,
@@ -75,6 +84,11 @@ export async function generatePresignedUrl(
 
 // Function to get an object from a MinIO bucket
 async function getObject(bucketName, fileKey, downloadPath) {
+    const minioClient = getMinioClient();
+    if (!minioClient) {
+        throw new Error("MinIO client not initialized. Cannot get object.");
+    }
+
     try {
         // Get the object and save it locally
         const objectStream = await minioClient.getObject(bucketName, fileKey);
@@ -98,6 +112,11 @@ async function getObject(bucketName, fileKey, downloadPath) {
 
 // Function to upload an object to a MinIO bucket
 export async function uploadObject(bucketName, fileKey, filePath) {
+    const minioClient = getMinioClient();
+    if (!minioClient) {
+        throw new Error("MinIO client not initialized. Cannot upload object.");
+    }
+
     try {
         // Check if the bucket exists
         const bucketExists = await minioClient.bucketExists(bucketName);
@@ -117,6 +136,11 @@ export async function uploadObject(bucketName, fileKey, filePath) {
 
 // Function to upload all files in a folder to MinIO under a specific path
 export async function uploadFolderToMinio(bucketName, localFolderPath, minioBasePath = "") {
+    const minioClient = getMinioClient();
+    if (!minioClient) {
+        throw new Error("MinIO client not initialized. Cannot upload folder.");
+    }
+
     const path = await import('path');
     const walkSync = (dir, filelist = []) => {
         fs.readdirSync(dir).forEach(file => {
@@ -142,12 +166,14 @@ export async function uploadFolderToMinio(bucketName, localFolderPath, minioBase
 }
 
 // Function to move all files under a fileKey from one bucket to another
-// TODO: This is AI generated, double check this
 export async function moveFilesBetweenBuckets(sourceBucket, destinationBucket, fileKeyPrefix) {
+    const minioClient = getMinioClient();
+    if (!minioClient) {
+        throw new Error("MinIO client not initialized. Cannot move files between buckets.");
+    }
+
     try {
         // List all objects with the given prefix in the source bucket.
-        // minioClient.listObjectsV2 returns an async iterator.
-        // We collect all object names first to avoid issues with re-iterating the stream.
         const objectsStream = minioClient.listObjectsV2(sourceBucket, fileKeyPrefix, true);
         const filesToProcess = [];
         for await (const obj of objectsStream) {

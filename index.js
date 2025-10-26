@@ -68,7 +68,7 @@ app.listen(port, async () => {
         await checkMinIOBucketConnection(publicMinIOBucket);
         await checkMinIOBucketConnection(privateMinIOBucket);
     }
-    if (supportedServices) {
+    if (supportedServices.includes("s3")) {
         await checkS3Connection().then(ok => ok && console.log("Connected to S3"));
     }
 
