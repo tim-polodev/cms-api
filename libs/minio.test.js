@@ -17,13 +17,13 @@ const mockClient = {
     removeObjects: jest.fn(),
 };
 
-jest.mock('./minio.js', () => ({
-    minioClient: mockClient,
-    moveFilesBetweenBuckets: jest.requireActual('./minio.js').moveFilesBetweenBuckets,
-    uploadObject: jest.requireActual('./minio.js').uploadObject
+jest.unstable_mockModule('minio', () => ({
+    Client: jest.fn(function () {
+        return mockClient;
+    }),
 }));
 
-import {moveFilesBetweenBuckets, uploadObject} from './minio.js';
+const {moveFilesBetweenBuckets, uploadObject} = await import('./minio.js');
 
 describe('MinIO operations', () => {
     // Test file paths
@@ -36,14 +36,27 @@ describe('MinIO operations', () => {
 
     // Create test files
     beforeAll(() => {
+        process.env.MINIO_AK = 'test-access-key';
+        process.env.MINIO_SK = 'test-secret-key';
+        process.env.MINIO_ENDPOINT = 'localhost';
+        process.env.MINIO_SSL_ENABLED = 'false';
+
         // Create test files
         fs.writeFileSync(testFiles[0], 'test content 1');
         fs.writeFileSync(testFiles[1], 'test content 2');
 
         // Mock bucketExists to return true
         mockClient.bucketExists.mockResolvedValue(true);
-        // Mock putObject for uploadObject function
-        mockClient.putObject.mockResolvedValue();
+        // Mock putObject for uploadObject function and drain any passed stream
+        mockClient.putObject.mockImplementation(async (_bucket, _key, stream) => {
+            if (stream && typeof stream.resume === 'function' && !stream.readableEnded) {
+                await new Promise((resolve, reject) => {
+                    stream.once('end', resolve);
+                    stream.once('error', reject);
+                    stream.resume();
+                });
+            }
+        });
     });
 
     // Clean up test files
@@ -96,12 +109,12 @@ describe('MinIO operations', () => {
 
             expect(mockClient.putObject).toHaveBeenCalledWith(
                 destinationBucket,
-                'file1.txt',
+                `${testPrefix}file1.txt`,
                 'file-content'
             );
             expect(mockClient.putObject).toHaveBeenCalledWith(
                 destinationBucket,
-                'file2.txt',
+                `${testPrefix}file2.txt`,
                 'file-content'
             );
             expect(mockClient.removeObject).toHaveBeenCalledWith(
