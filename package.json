@@ -11,7 +11,8 @@
     "debug": "node --inspect index.js",
     "create_migration": "npx sequelize-cli migration:generate --name",
     "prod_db_migrate": "npx sequelize-cli db:migrate --env production",
-    "dev_db_migrate": "npx sequelize-cli db:migrate --env development"
+    "dev_db_migrate": "npx sequelize-cli db:migrate --env development",
+    "postinstall": "node -e \"const fs=require('fs'),p='node_modules/decode-uri-component/',e=p+'index.js';if(fs.existsSync(e)){const s=fs.readFileSync(e,'utf8'),m='export default function decodeUriComponent';if(!s.includes(m))process.exit(1);fs.writeFileSync(p+'index.cjs',s.replace(m,'module.exports = function decodeUriComponent'));const j=JSON.parse(fs.readFileSync(p+'package.json','utf8'));j.main='./index.cjs';j.exports={...j.exports,default:'./index.cjs'};fs.writeFileSync(p+'package.json',JSON.stringify(j,null,2)+'\\n');}\""
   },
   "keywords": [],
   "author": "",
@@ -41,5 +42,8 @@
   "devDependencies": {
     "babel-register": "^6.26.0",
     "sequelize-cli": "^6.6.3"
+  },
+  "overrides": {
+    "decode-uri-component": "0.5.1"
   }
 }
